@@ -80,16 +80,15 @@ from .helpers import (
 _LOGGER = logging.getLogger(__name__)
 
 
-def _ends_with_question(text: str | None) -> bool:
-    """Return True if a reply ends with a question mark.
+def _contains_question(text: str | None) -> bool:
+    """Return True if a reply asks the user something.
 
-    Trailing whitespace, quotes, brackets and markdown emphasis are ignored,
-    so replies like 'Which one?"' or 'Which one?**' still count.
+    The question mark may be anywhere, since models often ask first and
+    explain after, e.g. 'Co mam włączyć? Nie podałeś mi urządzenia.'
     """
     if not text:
         return False
-    stripped = text.rstrip().rstrip("\"'”’»)]*_`").rstrip()
-    return stripped.endswith(("?", "？", "¿"))
+    return any(mark in text for mark in ("?", "？"))
 
 
 async def async_setup_entry(
@@ -243,13 +242,12 @@ class ExtendedOpenAIAgentEntity(
 
         # The conversation_id is returned either way, so the message history
         # (keyed on it) is kept. Only ask voice satellites to listen again when
-        # the reply ends with a question, like Home Assistant's own LLM agents;
-        # otherwise a satellite re-listens after every reply and loops on
-        # background noise such as music.
+        # the reply asks a question; otherwise a satellite re-listens after
+        # every reply and loops on background noise such as music.
         return conversation.ConversationResult(
             response=intent_response,
             conversation_id=conversation_id,
-            continue_conversation=_ends_with_question(content),
+            continue_conversation=_contains_question(content),
         )
 
     def _generate_system_message(
